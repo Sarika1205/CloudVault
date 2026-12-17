@@ -51,3 +51,18 @@ def test_average_chunk_size_on_20mb_of_random_data():
     average = sum(sizes) / len(sizes)
     expected = ChunkerParams().expected_size  # 256 KiB + 2**20 = 1.25 MiB
     assert 0.4 * expected < average < 2.5 * expected, (average, expected, len(sizes))
+
+
+def test_native_and_python_chunkers_cut_identically():
+    """The C twin must never change a boundary: old and new uploads have to deduplicate together."""
+    import pytest
+
+    if rabin._native is None:
+        pytest.skip("native library not built")
+    for seed, (low, high, bits) in enumerate([(1024, 16384, 12), (256 * 1024, 10 * 1024 * 1024, 20), (64, 4096, 8)]):
+        data = random_bytes(600_000, seed) + bytes(50_000) + random_bytes(1000, seed)
+        for cut in (0, 1, 47, 48, 1023, 1024, 5000, len(data)):
+            piece = data[:cut]
+            expected = rabin.find_boundary_py(piece, low, high, bits)
+            assert rabin.find_boundary(piece, low, high, bits) == expected
+            assert rabin.find_boundary(bytearray(piece), low, high, bits) == expected

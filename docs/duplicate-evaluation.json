@@ -1,0 +1,131 @@
+{
+  "algorithm": 1,
+  "images": {
+    "photos": 90,
+    "variants": {
+      "jpeg quality 60": {
+        "identical": 45
+      },
+      "jpeg quality 25": {
+        "identical": 45
+      },
+      "half size": {
+        "identical": 45
+      },
+      "quarter size": {
+        "near": 13,
+        "identical": 32
+      },
+      "chat app (960 px, q70, twice)": {
+        "identical": 45
+      },
+      "converted to PNG": {
+        "identical": 45
+      },
+      "converted to WebP": {
+        "identical": 45
+      },
+      "brightness +15%": {
+        "near": 13,
+        "identical": 32
+      },
+      "colour filter": {
+        "identical": 28,
+        "near": 17
+      },
+      "black and white": {
+        "identical": 20,
+        "near": 25
+      },
+      "crop 5%": {
+        "near": 43,
+        "similar": 2
+      },
+      "crop 15%": {
+        "near": 37,
+        "none": 6,
+        "similar": 2
+      },
+      "rotated 90 degrees": {
+        "identical": 45
+      },
+      "mirrored": {
+        "identical": 45
+      },
+      "screenshot with bars": {
+        "near": 43,
+        "similar": 2
+      }
+    },
+    "traps": {
+      "different photos (tuning set)": {},
+      "different photos (test set)": {
+        "none": 983,
+        "similar": 7
+      },
+      "pages of different text": {
+        "similar": 55,
+        "none": 5
+      },
+      "screenshots of the same app": {
+        "similar": 60
+      },
+      "burst shots, 0.5 s apart": {
+        "near": 15,
+        "similar": 11,
+        "none": 4
+      },
+      "burst shots, 2.0 s apart": {
+        "similar": 18,
+        "near": 8,
+        "none": 12
+      }
+    },
+    "tuning": {
+      "identical_recall": 0.9651,
+      "duplicate_recall": 0.9615,
+      "identical_precision": 1.0,
+      "duplicate_precision": 1.0,
+      "false_identical": 0,
+      "false_duplicate": 0,
+      "missed": 26
+    },
+    "test": {
+      "identical_recall": 0.9587,
+      "duplicate_recall": 0.9822,
+      "identical_precision": 1.0,
+      "duplicate_precision": 1.0,
+      "false_identical": 0,
+      "false_duplicate": 0,
+      "missed": 12
+    }
+  },
+  "videos": {
+    "same": {
+      "low bitrate": {
+        "identical": 5
+      },
+      "360p": {
+        "identical": 5
+      },
+      "MKV container": {
+        "identical": 5
+      },
+      "WebM / VP9": {
+        "identical": 5
+      },
+      "trimmed 5-17 s": {
+        "near": 5
+      }
+    },
+    "different": {
+      "other part of the same recording": {
+        "similar": 4,
+        "none": 1
+      },
+      "unrelated recordings": {
+        "none": 40
+      }
+    }
+  }
+}

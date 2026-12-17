@@ -79,3 +79,42 @@ def decrypt_chunk(key: bytes, blob: bytes, aad: bytes = b"") -> bytes:
 def chunk_aad(owner_id: int, digest: str) -> bytes:
     """Associated data for a chunk: its owner and plaintext hash."""
     return f"{owner_id}:{digest}".encode()
+
+
+class KeyRing:
+    """Versioned master keys.
+
+    New data always uses ``current``; older versions stay readable until ``flask rotate-keys`` has
+    re-encrypted everything. Small derived secrets (index text, thumbnails, link tokens, TOTP seeds)
+    are *sealed*: one key-version byte followed by the usual ``nonce || ciphertext || tag`` blob.
+    """
+
+    def __init__(self, current: int, keys: dict[int, bytes]) -> None:
+        if not all(1 <= version <= 255 for version in keys):
+            raise CryptoError("key versions must be between 1 and 255")
+        self.current = current
+        self._keys = keys
+
+    @classmethod
+    def from_settings(cls, master: str, version: int = 1, previous: str = "") -> "KeyRing":
+        """``previous`` looks like ``1:base64key,2:base64key``."""
+        keys = {}
+        for item in filter(None, (part.strip() for part in previous.split(","))):
+            number, _, value = item.partition(":")
+            keys[int(number)] = load_master_key(value)
+        keys[version] = load_master_key(master)
+        return cls(version, keys)
+
+    def user_key(self, user_secret: bytes, version: int | None = None) -> bytes:
+        version = self.current if version is None else version
+        if version not in self._keys:
+            raise CryptoError(f"master key version {version} is not configured")
+        return derive_user_key(self._keys[version], user_secret)
+
+    def seal(self, user_secret: bytes, plaintext: bytes, context: str) -> bytes:
+        return bytes([self.current]) + encrypt_chunk(self.user_key(user_secret), plaintext, context.encode())
+
+    def unseal(self, user_secret: bytes, blob: bytes, context: str) -> bytes:
+        if not blob:
+            raise CryptoError("empty sealed value")
+        return decrypt_chunk(self.user_key(user_secret, blob[0]), blob[1:], context.encode())

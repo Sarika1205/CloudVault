@@ -43,6 +43,10 @@ empirical check.
 
 from __future__ import annotations
 
+import ctypes
+import os
+from pathlib import Path
+
 WINDOW_SIZE = 48
 #: Irreducible polynomial of degree 53 over GF(2) (the one used by restic/LBFS style chunkers).
 POLYNOMIAL = 0x3DA3358B4DC173
@@ -102,7 +106,48 @@ def fingerprint(window: bytes) -> int:
     return fp
 
 
+def _load_native():
+    """Load the optional C implementation (built by the Dockerfile); ``None`` means pure Python."""
+    if os.environ.get("CLOUDVAULT_PURE_PYTHON") == "1":
+        return None
+    path = os.environ.get("RABIN_LIB") or str(Path(__file__).resolve().parent.parent / "native" / "librabin.so")
+    try:
+        func = ctypes.CDLL(path).cv_find_boundary
+    except (OSError, AttributeError):
+        return None
+    func.restype = ctypes.c_size_t
+    func.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_int,
+                     ctypes.c_void_p, ctypes.c_void_p]
+    return func
+
+
+_native = _load_native()
+_OUT_C = (ctypes.c_uint64 * 256)(*_OUT)
+_MOD_C = (ctypes.c_uint64 * 256)(*_MOD)
+
+
 def find_boundary(
+    data: bytes | bytearray,
+    min_size: int = MIN_CHUNK_SIZE,
+    max_size: int = MAX_CHUNK_SIZE,
+    boundary_bits: int = BOUNDARY_BITS,
+) -> int:
+    """Length of the first chunk in ``data``; uses the C twin when available (identical result)."""
+    n = len(data)
+    if _native is None or min_size < WINDOW_SIZE or n == 0:
+        return find_boundary_py(data, min_size, max_size, boundary_bits)
+    if isinstance(data, bytearray):
+        view = (ctypes.c_char * n).from_buffer(data)  # no copy
+        address = ctypes.addressof(view)
+    else:
+        view = ctypes.c_char_p(data)
+        address = ctypes.cast(view, ctypes.c_void_p)
+    cut = _native(address, n, min_size, max_size, boundary_bits, _OUT_C, _MOD_C)
+    del view  # release the buffer export so a bytearray can be resized again
+    return cut
+
+
+def find_boundary_py(
     data: bytes | bytearray,
     min_size: int = MIN_CHUNK_SIZE,
     max_size: int = MAX_CHUNK_SIZE,

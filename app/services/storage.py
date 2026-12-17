@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import io
 import logging
+from datetime import datetime
 from typing import Iterator, Protocol
 
+import urllib3
 from minio import Minio
-from minio.error import S3Error
+from minio.error import MinioException, S3Error
 
 log = logging.getLogger(__name__)
 
@@ -29,23 +31,43 @@ class ObjectStore(Protocol):
 
     def list_keys(self) -> Iterator[str]: ...
 
+    def list_objects(self) -> Iterator[tuple[str, datetime | None, int]]: ...
 
-def chunk_key(owner_id: int, chunk_id: int) -> str:
+
+def chunk_key(owner_id: int, chunk_id: int, key_version: int = 1) -> str:
     """Object key for a chunk.
 
     The key uses the database row id (never reused) instead of the content hash.
     That way, if a chunk row is deleted and the same content is uploaded again
     straight afterwards, the new row gets a *new* key and cannot collide with
-    the object that the delete is still removing.
+    the object that the delete is still removing. Re-encrypted chunks (key version 2+) get a new
+    key, so a crash during rotation can never leave a row pointing at bytes of another version.
     """
-    return f"chunks/{owner_id}/{chunk_id}"
+    base = f"chunks/{owner_id}/{chunk_id}"
+    return base if key_version == 1 else f"{base}.v{key_version}"
+
+
+def thumb_key(owner_id: int, version_id: int) -> str:
+    """Object key of a sealed thumbnail."""
+    return f"chunks/{owner_id}/thumbs/{version_id}"
+
+
+#: Everything the network or the server can throw at us.
+_ERRORS = (MinioException, urllib3.exceptions.HTTPError, OSError)
 
 
 class MinioStore:
     """:class:`ObjectStore` backed by the official ``minio`` SDK."""
 
-    def __init__(self, endpoint: str, access_key: str, secret_key: str, bucket: str, secure: bool = False) -> None:
-        self._client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure)
+    def __init__(self, endpoint: str, access_key: str, secret_key: str, bucket: str, secure: bool = False,
+                 region: str | None = None) -> None:
+        http = urllib3.PoolManager(
+            maxsize=16,
+            timeout=urllib3.Timeout(connect=10, read=60),
+            retries=urllib3.Retry(total=3, backoff_factor=0.4, status_forcelist=[500, 502, 503, 504]),
+        )
+        self._client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure,
+                             region=region or None, http_client=http)
         self._bucket = bucket
         self._ready = False
 
@@ -55,7 +77,7 @@ class MinioStore:
             if not self._client.bucket_exists(self._bucket):
                 self._client.make_bucket(self._bucket)
             self._ready = True
-        except S3Error as exc:
+        except _ERRORS as exc:
             raise StorageError(f"cannot prepare bucket {self._bucket!r}: {exc}") from exc
 
     def _prepare(self) -> None:
@@ -66,7 +88,7 @@ class MinioStore:
         self._prepare()
         try:
             self._client.put_object(self._bucket, key, io.BytesIO(data), len(data))
-        except S3Error as exc:
+        except _ERRORS as exc:
             raise StorageError(f"put {key} failed: {exc}") from exc
 
     def get(self, key: str) -> bytes:
@@ -75,7 +97,7 @@ class MinioStore:
         try:
             response = self._client.get_object(self._bucket, key)
             return response.read()
-        except S3Error as exc:
+        except _ERRORS as exc:
             raise StorageError(f"get {key} failed: {exc}") from exc
         finally:
             if response is not None:
@@ -86,7 +108,7 @@ class MinioStore:
         self._prepare()
         try:
             self._client.remove_object(self._bucket, key)
-        except S3Error as exc:
+        except _ERRORS as exc:
             raise StorageError(f"remove {key} failed: {exc}") from exc
 
     def exists(self, key: str) -> bool:
@@ -94,15 +116,20 @@ class MinioStore:
         try:
             self._client.stat_object(self._bucket, key)
             return True
-        except S3Error as exc:
-            if exc.code in {"NoSuchKey", "NoSuchObject", "NotFound"}:
+        except _ERRORS as exc:
+            if isinstance(exc, S3Error) and exc.code in {"NoSuchKey", "NoSuchObject", "NotFound"}:
                 return False
             raise StorageError(f"stat {key} failed: {exc}") from exc
 
     def list_keys(self) -> Iterator[str]:
+        for key, _modified, _size in self.list_objects():
+            yield key
+
+    def list_objects(self) -> Iterator[tuple[str, datetime | None, int]]:
+        """Yield ``(key, last_modified, size)`` for every object the app owns."""
         self._prepare()
         try:
             for obj in self._client.list_objects(self._bucket, prefix="chunks/", recursive=True):
-                yield obj.object_name
-        except S3Error as exc:
+                yield obj.object_name, obj.last_modified, obj.size or 0
+        except _ERRORS as exc:
             raise StorageError(f"list failed: {exc}") from exc

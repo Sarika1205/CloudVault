@@ -8,14 +8,18 @@ services:
       # Inside the compose network the services are reachable by name.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MINIO_ENDPOINT: minio:9000
-      UPLOAD_TEMP_DIR: /var/lib/smart-cloud/upload_temp
+      UPLOAD_TEMP_DIR: /var/lib/cloudvault
     volumes:
-      - upload_temp:/var/lib/smart-cloud/upload_temp
-    depends_on:
+      - upload_temp:/var/lib/cloudvault
+    depends_on: &backends
       postgres:
         condition: service_healthy
       minio:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      retries: 10
 
   postgres:
     image: postgres:16
@@ -23,8 +27,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -34,16 +36,41 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # minio/minio left Docker Hub in 2026; Chainguard builds the same open-source server.
+    image: cgr.dev/chainguard/minio:latest
+    user: "0"  # the image defaults to an unprivileged user that cannot write a fresh volume
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio_data:/data
+
+  # Catches every e-mail the app sends in development: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  # docker compose run --rm test [pytest arguments]
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    working_dir: /srv/app
+    command: ["pytest", "-p", "no:cacheprovider"]
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/cloudvault_test
+      TEST_ADMIN_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/postgres
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - .:/srv/app
+    depends_on: *backends
 
 volumes:
   postgres_data:

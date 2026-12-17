@@ -1,6 +1,13 @@
 .env
+.env.*
+!.env.example
 __pycache__/
 *.pyc
 .pytest_cache/
 venv/
 *.zip
+node_modules/
+web/dist/
+.vercel/
+e2e/output/
+*.so

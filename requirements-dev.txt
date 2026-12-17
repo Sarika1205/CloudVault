@@ -1,3 +1,7 @@
 -r requirements.txt
-# Optional: S3-compatible local server used to exercise MinioStore when MinIO itself is unavailable.
-moto[server]>=5.0
+pytest>=8.3
+# Creates real documents for the text-extraction tests
+python-docx>=1.1
+openpyxl>=3.1
+python-pptx>=1.0
+reportlab>=4.2

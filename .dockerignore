@@ -1,5 +1,12 @@
 .env
+.env.*
+!.env.example
 venv/
+.git/
 tests/
+docs/
 __pycache__/
 *.zip
+web/node_modules/
+web/dist/
+e2e/
