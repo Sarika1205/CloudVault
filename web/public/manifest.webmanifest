@@ -1,0 +1,10 @@
+{
+  "name": "CloudVault",
+  "short_name": "CloudVault",
+  "description": "Encrypted cloud storage that recognises the photos and videos you saved twice.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f2fa",
+  "theme_color": "#5a3ff0",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
