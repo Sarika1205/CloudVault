@@ -1,0 +1,26 @@
+# Render Blueprint for the CloudVault API (free Docker web service).
+# Secrets are set in the dashboard (sync: false); see .env.example for what each one means.
+services:
+  - type: web
+    name: cloudvault-sarika
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    envVars:
+      - { key: SECRET_KEY, sync: false }
+      - { key: MASTER_KEY, sync: false }
+      - { key: DATABASE_URL, sync: false }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: EXTRA_ORIGINS, sync: false }
+      - { key: MINIO_ENDPOINT, sync: false }
+      - { key: MINIO_REGION, sync: false }
+      - { key: MINIO_BUCKET, sync: false }
+      - { key: MINIO_ACCESS_KEY, sync: false }
+      - { key: MINIO_SECRET_KEY, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: MINIO_SECURE, value: "true" }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: TRUSTED_PROXIES, value: "1" }
+      - { key: MAIL_PROVIDER, value: "none" }
