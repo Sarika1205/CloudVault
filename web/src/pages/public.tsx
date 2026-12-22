@@ -325,7 +325,9 @@ export function LinkPage() {
 const LinkThumb = ({ f, src }: { f: FileItem; src: string }) => (f.thumb ? <img src={`${src}/thumb`} alt="" loading="lazy" /> : <Thumb file={f} size={32} named />)
 function LinkViewer({ file, base, download, close }: { file: FileItem; base: string; download?: () => void; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => ref.current!.showModal(), [])
+  useEffect(() => {
+    ref.current!.showModal()
+  }, [])
   return (
     <dialog ref={ref} className="viewer" aria-label={file.name} onClose={close}>
       <div className="frame"><div className="bar"><button className="icon-btn" aria-label="Close preview" onClick={close}><X size={20} /></button><b className="clip grow">{file.name}</b>{download && <button className="icon-btn" aria-label="Download" onClick={download}><Download size={18} /></button>}</div>

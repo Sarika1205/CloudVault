@@ -92,7 +92,10 @@ export function Shell() {
       removeEventListener('drop', stop)
     }
   }, [])
-  useEffect(() => scrollTo(0, 0), [pathname])
+  useEffect(() => {
+    // Newer browsers return a Promise from scrollTo; an effect may only return a clean-up function.
+    scrollTo(0, 0)
+  }, [pathname])
 
   const addMenu = (): MenuEntry[] => [
     { label: 'Upload files', icon: FileUp, run: () => chooseFiles(folder) },
