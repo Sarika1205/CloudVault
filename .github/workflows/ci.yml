@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web app (type-check + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  api:
+    name: API tests (PostgreSQL + MinIO)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: scs
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Same variables docker-compose.yml passes to the "test" service (see tests/conftest.py).
+      TEST_DATABASE_URL: postgresql+psycopg://scs:ci-only-password@localhost:5432/cloudvault_test
+      TEST_ADMIN_URL: postgresql+psycopg://scs:ci-only-password@localhost:5432/postgres
+      MINIO_ENDPOINT: localhost:9000
+      MINIO_ACCESS_KEY: ci-minio-user
+      MINIO_SECRET_KEY: ci-only-minio-password
+      RABIN_LIB: ${{ github.workspace }}/librabin.so
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start MinIO
+        # Service containers cannot take a command, so MinIO is started here.
+        run: |
+          docker run -d --name minio --user 0 -p 9000:9000 \
+            -e MINIO_ROOT_USER="$MINIO_ACCESS_KEY" -e MINIO_ROOT_PASSWORD="$MINIO_SECRET_KEY" \
+            cgr.dev/chainguard/minio:latest server /data
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          docker logs minio
+          exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build native Rabin chunker
+        run: gcc -O3 -shared -fPIC -o "$RABIN_LIB" app/native/rabin.c
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -p no:cacheprovider
+
+      - name: End-to-end dedup check (SQLite + in-memory store)
+        env:
+          TEST_DATABASE_URL: ""
+        run: python scripts/e2e_dedup.py --fake

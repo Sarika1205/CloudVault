@@ -1,6 +1,6 @@
 """AES-256-GCM chunk encryption with per-user derived keys.
 
-Design (see PROJECT_GUIDE.md, "Encryption and deduplication"):
+Design (see README.md, "How deduplication and encryption work"):
 
 * A 32-byte *master key* comes from the environment (base64).
 * Every user has a random 32-byte secret stored in the database.

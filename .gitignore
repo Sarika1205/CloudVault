@@ -11,3 +11,4 @@ web/dist/
 .vercel/
 e2e/output/
 *.so
+.neon
